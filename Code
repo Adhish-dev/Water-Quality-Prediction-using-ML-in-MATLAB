@@ -1,0 +1,37 @@
+% Load data
+data = readtable('water_potability.csv');
+pH = data.ph; TDS = data.Conductivity;
+
+% Anomaly detection
+labels = (pH >= 6.5 & pH <= 8.5 & TDS <= 500); % 1 for normal, 0 for anomalies
+
+% Split data
+cv = cvpartition(height(data), 'HoldOut', 0.3);
+X_train = [pH(training(cv)), TDS(training(cv))];
+y_train = labels(training(cv));
+X_test = [pH(test(cv)), TDS(test(cv))];
+y_test = labels(test(cv));
+
+% Train SVM
+SVMModel = fitcsvm(X_train, y_train, 'Standardize', true);
+[predictedLabels, score] = predict(SVMModel, X_test);
+
+% Metrics
+confMat = confusionmat(y_test, predictedLabels);
+accuracy = sum(diag(confMat)) / sum(confMat(:));
+precision = confMat(2,2) / sum(confMat(:,2));
+recall = confMat(2,2) / sum(confMat(2,:));
+f1Score = 2 * (precision * recall) / (precision + recall);
+
+% Display results
+fprintf('Accuracy: %.2f%%\nPrecision: %.2f\nRecall: %.2f\nF1 Score: %.2f\n', accuracy*100, precision, recall, f1Score);
+confusionchart(confMat, {'Anomaly', 'Normal'});
+
+% Plot
+figure; scatter(X_test(:,1), X_test(:,2), 50, predictedLabels, 'filled'); xlabel('pH Level'); ylabel('TDS Level'); title('Anomaly Detection');
+colorbar('Ticks', [0 1], 'TickLabels', {'Anomaly', 'Normal'});
+
+% ROC Curve
+[~, scorePos] = max(score, [], 2);
+[rocb, AUC] = rocmetrics(y_test, scorePos, 1);
+figure; plot(rocb); xlabel('False Positive Rate'); ylabel('True Positive Rate'); title(['ROC Curve (AUC = ' num2str(AUC) ')']); grid on;
